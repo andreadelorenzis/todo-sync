@@ -7,14 +7,19 @@ unite alla prossima connessione. Nessuna dipendenza, nessun server da installare
 ## Installazione
 
 Serve Python 3.8+ e il comando `ssh` (già presente su Windows 10+, macOS, Linux; su Termux `pkg install openssh python`).
+Lo script installa il comando `todo` **e lo aggiunge al PATH** in automatico.
 
-```sh
-pipx install git+https://github.com/andreadelorenzis/todo-sync
-# oppure
-pip install --user git+https://github.com/andreadelorenzis/todo-sync
+**Windows** (PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/andreadelorenzis/todo-sync/main/install.ps1 | iex
 ```
 
-Aggiornare: `pipx upgrade todo-sync` (o `pip install --user -U git+https://...`).
+**Linux / macOS / Termux / Raspberry Pi**:
+```sh
+curl -fsSL https://raw.githubusercontent.com/andreadelorenzis/todo-sync/main/install.sh | sh
+```
+
+Per aggiornare, rilancia lo stesso comando.
 
 ### Accesso al Raspberry senza password
 
