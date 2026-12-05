@@ -32,6 +32,22 @@ class TodosTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             todos.set_done(FILE, 9)
 
+    def test_resolve_after_insert_on_top(self):
+        view = ["- [ ] a", "- [ ] b"]
+        now = ["- [ ] nuovo", "- [ ] a", "- [ ] b"]
+        self.assertEqual(todos.resolve(view, now, 2), 3)
+
+    def test_resolve_ignores_checkbox(self):
+        self.assertEqual(todos.resolve(["- [ ] a"], ["- [x] a"], 1), 1)
+
+    def test_resolve_duplicates(self):
+        view = ["- [ ] x", "- [ ] x"]
+        self.assertEqual(todos.resolve(view, ["- [ ] y"] + view, 2), 3)
+
+    def test_resolve_gone(self):
+        with self.assertRaises(ValueError):
+            todos.resolve(["- [ ] a"], ["- [ ] b"], 1)
+
     def test_star_and_uppercase(self):
         self.assertEqual(todos.parse(["* [X] a"]), [(0, True, "a")])
 

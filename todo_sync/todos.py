@@ -14,6 +14,21 @@ def parse(lines):
     return items
 
 
+def resolve(view, lines, n):
+    """Converte il numero N della lista mostrata (`view`) nel numero dello stesso
+    todo nel file attuale (`lines`), che nel frattempo può essere cambiato per una
+    sincronizzazione. Il todo è riconosciuto dal testo (stato [ ]/[x] ignorato)."""
+    shown = parse(view)
+    if not 1 <= n <= len(shown):
+        raise ValueError(f"nessun todo numero {n} (ce ne sono {len(shown)})")
+    text = shown[n - 1][2]
+    rank = sum(1 for _, _, t in shown[:n - 1] if t == text)  # gestisce i doppioni
+    matches = [i for i, (_, _, t) in enumerate(parse(lines), 1) if t == text]
+    if not matches:
+        raise ValueError(f"il todo {n} ({text!r}) non c'è più: rilancia `todo ls`")
+    return matches[min(rank, len(matches) - 1)]
+
+
 def _line_index(lines, n):
     items = parse(lines)
     if not 1 <= n <= len(items):

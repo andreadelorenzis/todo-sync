@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "todo-sync"
-version = "0.1.0"
+version = "0.2.0"
 description = "Todo list da riga di comando in un file di testo, sincronizzata via SSH"
 readme = "README.md"
 requires-python = ">=3.8"

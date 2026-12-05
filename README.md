@@ -58,9 +58,17 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
 
 ## Come funziona
 
-- File locale: `~/.todo/todo.txt` (cartella cambiabile con `TODO_HOME`); sul server: `~/todo.txt`.
-- A ogni comando: `ssh cat` del file remoto → merge a tre vie per righe con la copia locale
-  (rispetto all'ultima versione sincronizzata, `~/.todo/base.txt`) → riscrittura atomica sul server.
+- File locale: `~/.todo/todo.txt` (cartella cambiabile con `TODO_HOME`); sul server: `~/todo.txt`
+  (cambiabile con `TODO_REMOTE_FILE`).
+- **Ogni comando è immediato**: lavora solo sul file locale e risponde subito. La sincronizzazione
+  parte in un processo in background: `ssh cat` del file remoto → merge a tre vie per righe con la
+  copia locale (rispetto all'ultima versione sincronizzata, `~/.todo/base.txt`) → riscrittura atomica
+  sul server. Solo `todo sync` aspetta il server e mostra l'esito.
+- Al primissimo utilizzo su un dispositivo, `todo` aspetta il server una volta per scaricare la lista.
+- I numeri di `done`/`undo`/`edit`/`rm` si riferiscono alla lista **mostrata l'ultima volta**: se nel
+  frattempo la sync in background l'ha cambiata, il todo giusto viene ritrovato per testo (e se è stato
+  cancellato altrove il comando si rifiuta invece di toccarne un altro).
+- Se l'ultima sync non è riuscita, `todo ls` lo segnala; si riprova da sola al comando successivo.
 - Il merge non perde mai righe: aggiunte da entrambi i lati vengono tenute, cancellazioni
   propagate. Se la stessa riga viene modificata in modo diverso su due dispositivi offline,
   ti ritrovi entrambe le versioni.

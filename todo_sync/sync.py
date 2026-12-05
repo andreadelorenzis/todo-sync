@@ -1,7 +1,8 @@
 """Pull/push del file todo sul Raspberry via il comando `ssh` di sistema."""
+import os
 import subprocess
 
-REMOTE_FILE = "~/todo.txt"
+REMOTE_FILE = os.environ.get("TODO_REMOTE_FILE") or "~/todo.txt"
 SSH_OPTS = ["-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
 TIMEOUT = 30
 
