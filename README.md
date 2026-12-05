@@ -1,0 +1,68 @@
+# todo-sync
+
+Todo list da riga di comando dentro un semplice file di testo, sincronizzata via SSH
+su un server (di default `andre@pi-node`). Funziona anche offline: le modifiche vengono
+unite alla prossima connessione. Nessuna dipendenza, nessun server da installare.
+
+## Installazione
+
+Serve Python 3.8+ e il comando `ssh` (già presente su Windows 10+, macOS, Linux; su Termux `pkg install openssh python`).
+
+```sh
+pipx install git+https://github.com/andreadelorenzis/todo-sync
+# oppure
+pip install --user git+https://github.com/andreadelorenzis/todo-sync
+```
+
+Aggiornare: `pipx upgrade todo-sync` (o `pip install --user -U git+https://...`).
+
+### Accesso al Raspberry senza password
+
+La sincronizzazione usa SSH con chiave (niente password interattive). Su ogni dispositivo, una volta:
+
+```sh
+ssh-keygen -t ed25519            # se non hai già una chiave
+ssh-copy-id andre@pi-node        # Linux/macOS/Termux
+# Windows (PowerShell):
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh andre@pi-node "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+```
+
+Verifica: `ssh -o BatchMode=yes andre@pi-node echo ok` deve stampare `ok`.
+
+## Uso
+
+```sh
+todo                     # apre la lista nell'editor; al salvataggio + uscita sincronizza
+todo ls                  # elenco dei todo da fare (-a per includere i completati)
+todo add comprare il latte
+todo done 2              # anche più numeri: todo done 1 3
+todo undo 2
+todo edit 1 comprare latte e pane
+todo rm 3
+todo clear               # elimina i completati
+todo sync                # forza la sincronizzazione
+todo cat                 # stampa il file
+todo remote user@host    # cambia server (default andre@pi-node)
+todo --no-sync ...       # lavora solo in locale
+```
+
+Il file è testo libero. Le righe nel formato `- [ ] cosa` / `- [x] fatto` sono i todo
+(numerati da `todo ls`); titoli, note e righe vuote vengono lasciati dove sono.
+
+Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in mancanza, `notepad`).
+
+## Come funziona
+
+- File locale: `~/.todo/todo.txt` (cartella cambiabile con `TODO_HOME`); sul server: `~/todo.txt`.
+- A ogni comando: `ssh cat` del file remoto → merge a tre vie per righe con la copia locale
+  (rispetto all'ultima versione sincronizzata, `~/.todo/base.txt`) → riscrittura atomica sul server.
+- Il merge non perde mai righe: aggiunte da entrambi i lati vengono tenute, cancellazioni
+  propagate. Se la stessa riga viene modificata in modo diverso su due dispositivi offline,
+  ti ritrovi entrambe le versioni.
+- Se il server non è raggiungibile il comando funziona lo stesso e avvisa `offline`.
+
+## Test
+
+```sh
+python -m unittest
+```
