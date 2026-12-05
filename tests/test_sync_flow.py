@@ -10,18 +10,36 @@ from todo_sync import cli, sync
 
 
 class FakePi:
+    """Server finto con la stessa interfaccia di sync.pull/sync.push.
+    `version` fa da impronta: cambia a ogni scrittura."""
+
     def __init__(self):
         self.text = ""
+        self.meta = {}
+        self.version = 0
         self.online = True
+        self.before_push = None  # funzione chiamata appena prima di un push
+
+    def set_text(self, text):
+        self.text = text
+        self.version += 1
 
     def pull(self, remote):
-        return self.text if self.online else None
-
-    def push(self, remote, text):
         if not self.online:
-            return False
-        self.text = text
-        return True
+            return None
+        return self.text, dict(self.meta), self.version
+
+    def push(self, remote, text, meta, token):
+        if not self.online:
+            return "error"
+        if self.before_push:
+            hook, self.before_push = self.before_push, None
+            hook()
+        if token != self.version:
+            return "changed"
+        self.text, self.meta = text, meta
+        self.version += 1
+        return "ok"
 
 
 class SyncFlowTest(unittest.TestCase):
@@ -54,7 +72,8 @@ class SyncFlowTest(unittest.TestCase):
         self.run_on("phone", "add", "solo telefono")
         self.run_on("phone", "done", "1")
         self.run_on("pc", "sync")
-        self.assertEqual(self.lines(), ["- [x] spesa", "- [ ] solo pc", "- [ ] solo telefono"])
+        # il PC ha solo aggiunto: la sua riga va dopo la zona modificata dal telefono
+        self.assertEqual(self.lines(), ["- [x] spesa", "- [ ] solo telefono", "- [ ] solo pc"])
         self.run_on("phone", "sync")
         with open(os.path.join(self.tmp.name, "phone", "todo.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read().splitlines(), self.lines())
@@ -74,14 +93,14 @@ class SyncFlowTest(unittest.TestCase):
         `todo rm 2` deve eliminare b (quello visto), non a."""
         self.run_on("pc", "add", "a")
         self.run_on("pc", "add", "b")
-        self.pi.text = "- [ ] dal telefono\n- [ ] a\n- [ ] b\n"
+        self.pi.set_text("- [ ] dal telefono\n- [ ] a\n- [ ] b\n")
         self.run_on("pc", "ls")  # stampa [a, b], poi la sync porta "dal telefono"
         self.run_on("pc", "rm", "2")
         self.assertEqual(self.lines(), ["- [ ] dal telefono", "- [ ] a"])
 
     def test_sync_during_editing_is_not_lost(self):
         self.run_on("pc", "add", "a")
-        self.pi.text = "- [ ] a\n- [ ] dal telefono\n"
+        self.pi.set_text("- [ ] a\n- [ ] dal telefono\n")
 
         def fake_editor(cmd):
             path = cmd[-1]
@@ -101,6 +120,51 @@ class SyncFlowTest(unittest.TestCase):
         with mock.patch.dict(os.environ, env), redirect_stdout(io.StringIO()), redirect_stderr(err):
             cli.main(["--no-sync", "ls"])
         self.assertIn("non sincronizzato", err.getvalue())
+
+    def test_simultaneous_sync_does_not_lose_changes(self):
+        """Il telefono sincronizza mentre il PC è tra pull e push: il push del PC
+        viene rifiutato, il PC riscarica e unisce. Nessuna modifica persa."""
+        self.run_on("pc", "add", "comune")
+        self.run_on("phone", "ls")
+        self.pi.before_push = lambda: self.run_on("phone", "add", "dal telefono")
+        self.run_on("pc", "add", "dal pc")
+        self.assertEqual(sorted(self.lines()), ["- [ ] comune", "- [ ] dal pc", "- [ ] dal telefono"])
+        with open(os.path.join(self.tmp.name, "pc", "todo.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines(), self.lines())
+        # la sincronizzazione successiva del telefono non deve cancellare "dal pc"
+        self.run_on("phone", "sync")
+        self.assertIn("- [ ] dal pc", self.lines())
+
+    def test_offline_edit_same_line_newest_wins(self):
+        self.run_on("pc", "add", "pane")
+        self.run_on("phone", "ls")
+        self.pi.online = False
+        with mock.patch("todo_sync.merge.time.time", return_value=1000):
+            self.run_on("pc", "edit", "1", "pane e burro")
+        with mock.patch("todo_sync.merge.time.time", return_value=2000):
+            self.run_on("phone", "edit", "1", "pane integrale")
+        self.pi.online = True
+        self.run_on("phone", "sync")
+        self.run_on("pc", "sync")
+        self.assertEqual(self.lines(), ["- [ ] pane integrale"])
+        self.run_on("phone", "sync")
+        with open(os.path.join(self.tmp.name, "phone", "todo.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines(), ["- [ ] pane integrale"])
+
+    def test_insert_above_and_edit_example(self):
+        """L'esempio discusso: PC aggiunge 'latte' sopra, telefono modifica 'pane'."""
+        self.run_on("pc", "add", "pane")
+        self.run_on("pc", "add", "succo")
+        self.run_on("phone", "ls")
+        self.pi.online = False
+        pc_file = os.path.join(self.tmp.name, "pc", "todo.txt")
+        with open(pc_file, "w", encoding="utf-8") as f:   # come se l'avessi fatto in nano
+            f.write("- [ ] latte\n- [ ] pane\n- [ ] succo\n")
+        self.run_on("phone", "edit", "1", "pane integrale")
+        self.pi.online = True
+        self.run_on("phone", "sync")
+        self.run_on("pc", "sync")
+        self.assertEqual(self.lines(), ["- [ ] latte", "- [ ] pane integrale", "- [ ] succo"])
 
 
 if __name__ == "__main__":

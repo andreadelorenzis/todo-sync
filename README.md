@@ -69,9 +69,14 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
   frattempo la sync in background l'ha cambiata, il todo giusto viene ritrovato per testo (e se è stato
   cancellato altrove il comando si rifiuta invece di toccarne un altro).
 - Se l'ultima sync non è riuscita, `todo ls` lo segnala; si riprova da sola al comando successivo.
-- Il merge non perde mai righe: aggiunte da entrambi i lati vengono tenute, cancellazioni
-  propagate. Se la stessa riga viene modificata in modo diverso su due dispositivi offline,
-  ti ritrovi entrambe le versioni.
+- Il merge è a tre vie (stile `diff3` di git): ogni versione viene allineata con la base, quindi
+  conta il contenuto delle righe e non la loro posizione. Le modifiche fatte da un solo dispositivo
+  si applicano sempre. Se due dispositivi modificano **la stessa riga** mentre sono offline, vince la
+  modifica **più recente** (ogni riga ha il suo timestamp, salvato in `~/.todo/meta.json` e sul server
+  in `~/todo.txt.meta.json`). Se entrambi aggiungono todo nello stesso punto, si tengono tutti.
+  Nei casi ambigui (righe spostate e modificate insieme) non si perde niente: al massimo un doppione.
+- Il caricamento sul server è condizionato: se un altro dispositivo ha sincronizzato nel frattempo,
+  il server rifiuta, e la sync riscarica e rifà il merge. Due sync contemporanee non si sovrascrivono.
 - Se il server non è raggiungibile il comando funziona lo stesso e avvisa `offline`.
 
 ## Test

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import __version__, sync, todos
-from .merge import merge
+from .merge import combine_meta, empty_meta, merge, stamp
 
 DEFAULT_REMOTE = "andre@pi-node"
 # secondi dopo i quali un lock è considerato abbandonato (una sync dura al massimo
@@ -64,6 +64,23 @@ def load_json(path):
 
 def get_remote():
     return os.environ.get("TODO_REMOTE") or load_json(config_path()).get("remote") or DEFAULT_REMOTE
+
+
+def meta_path():
+    """Timestamp delle righe (quando è stata scritta / cancellata ciascuna)."""
+    return home() / "meta.json"
+
+
+def load_meta():
+    meta = load_json(meta_path())
+    return meta if meta else empty_meta()
+
+
+def save_meta(meta):
+    path = meta_path()
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(meta, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 # --- lock (senza dipendenze, funziona ovunque) --------------------------------
@@ -115,25 +132,43 @@ def write_status(ok, message):
         path.write_text(json.dumps(data), encoding="utf-8")
 
 
+SYNC_ATTEMPTS = 3
+
+
 def do_sync():
-    """Pull + merge a tre vie + push. Restituisce (ok, messaggio)."""
+    """Pull + merge a tre vie + push condizionato. Restituisce (ok, messaggio).
+    Se un altro dispositivo ha cambiato il server tra il pull e il push, il push
+    viene rifiutato e si ricomincia (fino a SYNC_ATTEMPTS volte)."""
     todo_file, base_file = todo_path(), home() / "base.txt"
     remote = get_remote()
 
-    remote_text = sync.pull(remote)  # lento: fuori dal lock
-    if remote_text is None:
-        return False, f"{remote} non raggiungibile"
-    remote_lines = remote_text.splitlines()
+    for _ in range(SYNC_ATTEMPTS):
+        pulled = sync.pull(remote)  # lento: fuori dal lock
+        if pulled is None:
+            return False, f"{remote} non raggiungibile"
+        remote_text, remote_meta, token = pulled
+        remote_lines = remote_text.splitlines()
 
-    with local_lock():
-        merged = merge(read_lines(base_file), read_lines(todo_file), remote_lines)
-        write_lines(todo_file, merged)
+        with local_lock():
+            local_meta = load_meta()
+            merged = merge(read_lines(base_file), read_lines(todo_file), remote_lines,
+                           local_meta, remote_meta)
+            meta = combine_meta(local_meta, remote_meta, merged)
+            write_lines(todo_file, merged)
+            save_meta(meta)
 
-    if merged != remote_lines and not sync.push(remote, to_text(merged)):
-        return False, f"invio a {remote} non riuscito"
-    # `merged` ora è ciò che c'è sul server: è il nuovo antenato comune
-    write_lines(base_file, merged)
-    return True, f"sincronizzato con {remote}"
+        if merged == remote_lines and meta == remote_meta:
+            result = "ok"  # il server ha già esattamente questo
+        else:
+            result = sync.push(remote, to_text(merged), meta, token)
+        if result == "ok":
+            # `merged` ora è ciò che c'è sul server: è il nuovo antenato comune
+            write_lines(base_file, merged)
+            return True, f"sincronizzato con {remote}"
+        if result == "error":
+            return False, f"invio a {remote} non riuscito"
+        # "changed": qualcun altro ha appena sincronizzato, riprovo col suo contenuto
+    return False, f"{remote} cambiava di continuo, riprovo più tardi"
 
 
 def sync_worker():
@@ -213,7 +248,10 @@ def edit_in_editor():
     if edited == snapshot:
         return False
     with local_lock():
-        write_lines(todo_path(), merge(snapshot, edited, read_lines(todo_path())))
+        meta = stamp(load_meta(), snapshot, edited)
+        current = read_lines(todo_path())
+        write_lines(todo_path(), merge(snapshot, edited, current, meta, meta))
+        save_meta(meta)
     return True
 
 
@@ -315,6 +353,7 @@ def main(argv=None):
     # comandi che modificano: subito sul file locale, che è quello mostrato da `todo ls`
     with local_lock():
         lines = read_lines(todo_path())
+        before = lines
         view = read_lines(view_path()) if view_path().exists() else lines
 
         def cur(n):
@@ -338,6 +377,7 @@ def main(argv=None):
             print(f"errore: {e}", file=sys.stderr)
             return 1
         write_lines(todo_path(), lines)
+        save_meta(stamp(load_meta(), before, lines))
     print_list(lines, show_all=False)
     if syncing:
         start_background_sync()
