@@ -135,4 +135,4 @@ def test_todo_plan_and_now_over_http(live):
     out = run_on(live, "pc", "plan", "--rifai")
     assert "[!] [ ] Mail al relatore" in out
     out = run_on(live, "pc", "now")
-    assert "→ Mail al relatore" in out and "primo passo:" in out
+    assert "Mail al relatore" in out and "primo passo:" in out

@@ -323,7 +323,7 @@ def make_day_plan(replan: bool = False) -> dict:
     today = now.date()
     if not store.week(today).get("plan"):
         make_week_plan()
-    wins = free_windows(today, now if replan else None)
+    wins = free_windows(today, now)            # a plan made late (PC turned on at 16) starts from now
     snapshot = sources.todo_snapshot(today)
     open_todos = {t["todo"] for t in snapshot["aperti"]}
     task = ("Ripianifica il resto di oggi da adesso, tenendo conto di quello che è già fatto."

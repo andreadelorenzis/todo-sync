@@ -9,6 +9,18 @@ KIND = {"priorita": "priorità", "riscaldamento": "riscaldamento", "svago": "sva
 WD = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]
 
 
+def _can(text):
+    try:
+        text.encode(sys.stdout.encoding or "ascii")
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
+
+# a console that cannot write them (cp1252 on Windows when redirected) gets ASCII
+FULL, EMPTY, MIN, ARROW, ELL, TICK = ("▓", "░", "′", "→", "…", "✓") if _can("▓░′→…✓") else ("#", ".", "'", "->", "...", "ok")
+
+
 def _call(remote, token, method, path, body=None):
     status, data = remote_http.api(remote, token, method, path, body)
     if status == 0:
@@ -27,11 +39,11 @@ def _hm(minutes):
 
 def bar(pct, width=10):
     n = 0 if pct is None else round(width * pct / 100)
-    return "▓" * n + "░" * (width - n)
+    return FULL * n + EMPTY * (width - n)
 
 
 def _wait_idle(remote, token, job, timeout=300):
-    print("ci penso…", file=sys.stderr, flush=True)
+    print(f"ci penso{ELL}", file=sys.stderr, flush=True)
     deadline = time.time() + timeout
     while time.time() < deadline:
         time.sleep(3)
@@ -59,7 +71,7 @@ def show_plan(remote, token, redo=False):
             print(f"# {p['nota']}")
         for b in p["blocchi"]:
             mark = "x" if b["fatto"] else " "
-            print(f"{b['inizio']}  {TIER[b['fascia']]} [{mark}] {b['titolo']} · {b['min']}′")
+            print(f"{b['inizio']}  {TIER[b['fascia']]} [{mark}] {b['titolo']} · {b['min']}{MIN}")
             if b.get("minimo") and not b["fatto"]:
                 print(f"              minimo: {b['minimo']}")
         if p.get("completato_pct") is not None:
@@ -83,7 +95,7 @@ def show_week(remote, token, redo=False):
     if redo:
         _call(remote, token, "POST", "/api/week/plan")
         deadline = time.time() + 300
-        print("ci penso…", file=sys.stderr, flush=True)
+        print(f"ci penso{ELL}", file=sys.stderr, flush=True)
         while time.time() < deadline:
             time.sleep(3)
             if "week" not in _call(remote, token, "GET", "/api/week").get("in_corso", []):
@@ -108,7 +120,7 @@ def show_week(remote, token, redo=False):
 def _get_suggestion(remote, token):
     data = _call(remote, token, "GET", "/api/now?wait=1")
     if data.get("pending"):
-        print("ci penso…", file=sys.stderr, flush=True)
+        print(f"ci penso{ELL}", file=sys.stderr, flush=True)
         data = _call(remote, token, "GET", "/api/now?wait=150")
     if data.get("pending"):
         sys.exit("nessun suggerimento pronto: riprova tra poco")
@@ -119,7 +131,7 @@ def show_now(remote, token, interactive=True):
     while True:
         s = _get_suggestion(remote, token)
         print("› todo now")
-        print(f"→ {s['cosa']} ({s['durata_min']}′)")
+        print(f"{ARROW} {s['cosa']} ({s['durata_min']}{MIN})")
         print(f"{KIND.get(s['tipo'], s['tipo'])}: {s['perche']}")
         print(f"primo passo: {s['primo_passo']}")
         if not (interactive and sys.stdin.isatty()):
@@ -133,7 +145,7 @@ def show_now(remote, token, interactive=True):
             return
         _call(remote, token, "POST", f"/api/now/{action}", {"suggestion": s})
         if action == "fatto":
-            print("fatto ✓")
+            print(f"fatto {TICK}")
         if action == "dopo":
             print("rimandato")
             return
