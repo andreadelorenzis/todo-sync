@@ -23,6 +23,8 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from todo_planner import todos
@@ -95,10 +97,11 @@ class EditIn(BaseModel):
     new_text: str | None = Field(None, min_length=1, max_length=500)
 
 
-def _list(lines: list[str], changed: bool = True) -> dict:
+def _list(lines: list[str] | None = None, changed: bool = True) -> dict:
     if changed:
         nowmod.prepare_async()
-    return {"todos": todofile.items(lines)}
+    text, meta, _ = todofile.read()
+    return {"todos": todofile.items(text.splitlines(), meta, store.estimates(), config.now().date())}
 
 
 @app.get("/api/todos", dependencies=auth)
@@ -276,3 +279,16 @@ def answer_question(qid: str, body: AnswerIn):
                 {**q, "risposta": body.risposta} if q["id"] == qid else q for q in s.get("questions", [])]})
             return {"ok": True}
     raise HTTPException(404, "domanda non trovata")
+
+
+# ---------- PWA (after the API routes) ----------
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # served from the root so that it controls the whole app
+    return FileResponse(config.WEB_DIR / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+if config.WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=config.WEB_DIR, html=True), name="web")

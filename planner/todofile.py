@@ -8,7 +8,9 @@ stamped in the timestamps, so the devices' three-way merge keeps working.
 import hashlib
 import json
 import os
+import re
 import threading
+from datetime import datetime
 from pathlib import Path
 
 from todo_planner import todos
@@ -17,6 +19,7 @@ from todo_planner.merge import empty_meta, stamp
 from . import config
 
 _lock = threading.RLock()
+HEADING_RE = re.compile(r"^\s*#+\s+(.+?)\s*#*\s*$")
 
 
 def _meta_path(path: Path) -> Path:
@@ -79,9 +82,30 @@ def change(fn, path: Path | None = None) -> tuple[list[str], str]:
         return after, write_if(to_text(after), new_meta, etag, path)
 
 
-def items(lines: list[str]) -> list[dict]:
-    """The todos for the API: n (1-based, as in `todo ls -a`), done, text."""
-    return [{"n": n, "done": done, "text": text} for n, (_, done, text) in enumerate(todos.parse(lines), 1)]
+def items(lines: list[str], meta: dict | None = None, estimates: dict | None = None, today=None) -> list[dict]:
+    """The todos for the API: n (1-based, as in `todo ls -a`), done, text; with `meta` also the section (the last
+    `#` heading above it in the file), the estimate in minutes and whether it was done today."""
+    out = []
+    section, parsed = "", {i: (d, t) for i, d, t in todos.parse(lines)}
+    n = 0
+    for i, line in enumerate(lines):
+        h = HEADING_RE.match(line)
+        if h:
+            section = h.group(1).strip()
+        if i not in parsed:
+            continue
+        n += 1
+        done, text = parsed[i]
+        item = {"n": n, "done": done, "text": text}
+        if meta is not None:
+            item["section"] = section
+            if estimates and text in estimates:
+                item["est_min"] = estimates[text]
+            t = (meta.get("lines") or {}).get(line)
+            item["done_today"] = bool(done and today and isinstance(t, (int, float))
+                                      and datetime.fromtimestamp(t, config.LOCAL_TZ).date() == today)
+        out.append(item)
+    return out
 
 
 def find(lines: list[str], n: int, text: str | None) -> int:

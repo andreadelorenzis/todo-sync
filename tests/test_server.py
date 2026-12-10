@@ -48,7 +48,8 @@ def test_single_todo_operations_stamp_the_timestamps(api):
     api.post("/api/todos", json={"text": "  scrivi   CV "})
     api.post("/api/todos", json={"text": "LeetCode 217"})
     r = api.patch("/api/todos/1", json={"text": "scrivi CV", "done": True}).json()
-    assert r["todos"] == [{"n": 1, "done": True, "text": "scrivi CV"}, {"n": 2, "done": False, "text": "LeetCode 217"}]
+    assert [(t["n"], t["done"], t["text"]) for t in r["todos"]] == [(1, True, "scrivi CV"), (2, False, "LeetCode 217")]
+    assert r["todos"][0]["done_today"] is True and r["todos"][1]["done_today"] is False
     meta = api.get("/api/todo").json()["meta"]
     assert "- [x] scrivi CV" in meta["lines"] and "- [ ] scrivi CV" in meta["deleted"]
     # the list changed meanwhile: the todo is found by its text
@@ -56,7 +57,7 @@ def test_single_todo_operations_stamp_the_timestamps(api):
     assert [t["text"] for t in r["todos"]] == ["scrivi CV"]
     assert api.patch("/api/todos/1", json={"text": "non c'è", "done": True}).status_code == 404
     r = api.patch("/api/todos/1", json={"text": "scrivi CV", "new_text": "scrivi il CV"}).json()
-    assert r["todos"][0] == {"n": 1, "done": True, "text": "scrivi il CV"}
+    assert (r["todos"][0]["done"], r["todos"][0]["text"]) == (True, "scrivi il CV")
 
 
 # ---------- the `todo` command against a real server ----------
@@ -136,3 +137,13 @@ def test_todo_plan_and_now_over_http(live):
     assert "[!] [ ] Mail al relatore" in out
     out = run_on(live, "pc", "now")
     assert "Mail al relatore" in out and "primo passo:" in out
+
+
+def test_todos_have_sections_and_estimates(api):
+    g = api.get("/api/todo").json()
+    text = "# Carriera\n- [ ] CV\nnota\n## Casa ##\n- [ ] lavatrice\n"
+    api.put("/api/todo", json={"text": text, "meta": {}}, headers={"If-Match": g["etag"]})
+    from planner import store
+    store.remember_estimates({"CV": 45})
+    t = api.get("/api/todos").json()["todos"]
+    assert [(x["section"], x["text"], x.get("est_min")) for x in t] == [("Carriera", "CV", 45), ("Casa", "lavatrice", None)]
