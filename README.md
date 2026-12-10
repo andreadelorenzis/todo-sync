@@ -1,38 +1,52 @@
-# todo-sync
+# todo-planner
 
-Todo list da riga di comando dentro un semplice file di testo, sincronizzata via SSH
-su un server (di default `andre@pi-node`). Funziona anche offline: le modifiche vengono
-unite alla prossima connessione. Nessuna dipendenza, nessun server da installare.
+Todo list da riga di comando dentro un semplice file di testo, più un planner che fa il piano del giorno e
+della settimana. Il file vive sul server todo-planner (un container Docker sul PC); il comando `todo` ne
+tiene una copia su ogni dispositivo e funziona anche offline: le modifiche vengono unite alla prossima
+sincronizzazione.
 
-## Installazione
+## Server (Docker, sul PC)
 
-Serve Python 3.8+ e il comando `ssh` (già presente su Windows 10+, macOS, Linux; su Termux `pkg install openssh python`).
-Lo script installa il comando `todo` **e lo aggiunge al PATH** in automatico.
+```sh
+cp .env.example .env      # TODO_TOKEN, VAULT_DIR, token MCP, CLAUDE_CODE_OAUTH_TOKEN
+docker compose up -d --build
+```
+
+Container `todo-planner` sulla porta 8095, riparte da solo (`restart: unless-stopped`). Il file dei todo e lo
+stato del planner stanno nel volume `planner-data` (`/data`). Le cartelle del vault Obsidian (Carriera, Consoom,
+Hobbies) sono montate in sola lettura.
+
+API (tutte con `Authorization: Bearer <TODO_TOKEN>`):
+
+| | |
+|---|---|
+| `GET /api/todo` | testo, timestamp delle righe e impronta (`etag`) |
+| `PUT /api/todo` | con `If-Match: <etag>`; `409` se il file è cambiato dopo il GET |
+| `GET/POST /api/todos`, `PATCH/DELETE /api/todos/{n}` | singoli todo, per la PWA e il planner |
+
+## Installazione del comando `todo`
+
+Serve Python 3.8+, nessuna dipendenza.
 
 **Windows** (PowerShell):
 ```powershell
-irm https://raw.githubusercontent.com/andreadelorenzis/todo-sync/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/andreadelorenzis/todo-planner/main/install.ps1 | iex
 ```
 
-**Linux / macOS / Termux / Raspberry Pi**:
+**Linux / macOS / Termux**:
 ```sh
-curl -fsSL https://raw.githubusercontent.com/andreadelorenzis/todo-sync/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/andreadelorenzis/todo-planner/main/install.sh | sh
 ```
 
-Per aggiornare, rilancia lo stesso comando.
-
-### Accesso al Raspberry senza password
-
-La sincronizzazione usa SSH con chiave (niente password interattive). Su ogni dispositivo, una volta:
-
+Poi, una volta per dispositivo:
 ```sh
-ssh-keygen -t ed25519            # se non hai già una chiave
-ssh-copy-id andre@pi-node        # Linux/macOS/Termux
-# Windows (PowerShell):
-type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh andre@pi-node "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+todo remote http://<PC>:8095     # default http://localhost:8095 (sul PC stesso)
+todo token <TODO_TOKEN>          # il token del .env del server
 ```
 
-Verifica: `ssh -o BatchMode=yes andre@pi-node echo ok` deve stampare `ok`.
+A PC spento gli altri dispositivi lavorano offline e uniscono le modifiche alla riaccensione.
+Resta disponibile la sincronizzazione via SSH con `todo remote user@host`: il file sta in `~/todo.txt` sul
+server (cambiabile con `TODO_REMOTE_FILE`), che deve accettare la chiave SSH senza password.
 
 ## Uso
 
@@ -47,7 +61,8 @@ todo rm 3
 todo clear               # elimina i completati
 todo sync                # forza la sincronizzazione
 todo cat                 # stampa il file
-todo remote user@host    # cambia server (default andre@pi-node)
+todo remote URL          # cambia server: http(s)://host:8095, o user@host per SSH
+todo token TOKEN         # token del server todo-planner
 todo --no-sync ...       # lavora solo in locale
 ```
 
@@ -58,12 +73,11 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
 
 ## Come funziona
 
-- File locale: `~/.todo/todo.txt` (cartella cambiabile con `TODO_HOME`); sul server: `~/todo.txt`
-  (cambiabile con `TODO_REMOTE_FILE`).
+- File locale: `~/.todo/todo.txt` (cartella cambiabile con `TODO_HOME`); sul server: `/data/todo.txt`.
 - **Ogni comando è immediato**: lavora solo sul file locale e risponde subito. La sincronizzazione
-  parte in un processo in background: `ssh cat` del file remoto → merge a tre vie per righe con la
+  parte in un processo in background: download del file dal server → merge a tre vie per righe con la
   copia locale (rispetto all'ultima versione sincronizzata, `~/.todo/base.txt`) → riscrittura atomica
-  sul server. Solo `todo sync` aspetta il server e mostra l'esito.
+  sul server (condizionata all'impronta). Solo `todo sync` aspetta il server e mostra l'esito.
 - Al primissimo utilizzo su un dispositivo, `todo` aspetta il server una volta per scaricare la lista.
 - I numeri di `done`/`undo`/`edit`/`rm` si riferiscono alla lista **mostrata l'ultima volta**: se nel
   frattempo la sync in background l'ha cambiata, il todo giusto viene ritrovato per testo (e se è stato
@@ -73,7 +87,7 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
   conta il contenuto delle righe e non la loro posizione. Le modifiche fatte da un solo dispositivo
   si applicano sempre. Se due dispositivi modificano **la stessa riga** mentre sono offline, vince la
   modifica **più recente** (ogni riga ha il suo timestamp, salvato in `~/.todo/meta.json` e sul server
-  in `~/todo.txt.meta.json`). Se entrambi aggiungono todo nello stesso punto, si tengono tutti.
+  in `todo.txt.meta.json`). Se entrambi aggiungono todo nello stesso punto, si tengono tutti.
   Nei casi ambigui (righe spostate e modificate insieme) non si perde niente: al massimo un doppione.
 - Il caricamento sul server è condizionato: se un altro dispositivo ha sincronizzato nel frattempo,
   il server rifiuta, e la sync riscarica e rifà il merge. Due sync contemporanee non si sovrascrivono.
@@ -82,5 +96,5 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
 ## Test
 
 ```sh
-python -m unittest
+python -m pytest -q        # i test del server richiedono fastapi e uvicorn (requirements.txt)
 ```

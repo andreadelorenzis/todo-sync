@@ -1,4 +1,5 @@
-"""Comando `todo`: todo list in un file di testo, sincronizzata via SSH.
+"""Comando `todo`: todo list in un file di testo, sincronizzata col server todo-planner
+(HTTP, default) o con un server SSH.
 
 Ogni comando lavora solo sul file locale e risponde subito; la sincronizzazione
 col server parte in un processo separato in background.
@@ -14,10 +15,10 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, sync, todos
+from . import __version__, remote_http, sync, todos
 from .merge import combine_meta, empty_meta, merge, stamp
 
-DEFAULT_REMOTE = "andre@pi-node"
+DEFAULT_REMOTE = "http://localhost:8095"
 # secondi dopo i quali un lock è considerato abbandonato (una sync dura al massimo
 # ~60s: pull + push con timeout di 30s ciascuno)
 STALE_LOCK = 90
@@ -64,6 +65,34 @@ def load_json(path):
 
 def get_remote():
     return os.environ.get("TODO_REMOTE") or load_json(config_path()).get("remote") or DEFAULT_REMOTE
+
+
+def get_token():
+    """Token del server todo-planner (TODO_TOKEN del suo .env)."""
+    return os.environ.get("TODO_TOKEN") or load_json(config_path()).get("token") or ""
+
+
+def set_config(key, value):
+    cfg = load_json(config_path())
+    cfg[key] = value
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+class _Ssh:
+    """Il trasporto SSH (sync.py) con la stessa interfaccia di remote_http.Http."""
+    error = None
+
+    def pull(self, remote):
+        return sync.pull(remote)
+
+    def push(self, remote, text, meta, token):
+        return sync.push(remote, text, meta, token)
+
+
+def transport_for(remote):
+    """http(s)://… -> server todo-planner; user@host -> SSH."""
+    return remote_http.Http(get_token()) if remote_http.is_http(remote) else _Ssh()
 
 
 def meta_path():
@@ -141,11 +170,12 @@ def do_sync():
     viene rifiutato e si ricomincia (fino a SYNC_ATTEMPTS volte)."""
     todo_file, base_file = todo_path(), home() / "base.txt"
     remote = get_remote()
+    transport = transport_for(remote)
 
     for _ in range(SYNC_ATTEMPTS):
-        pulled = sync.pull(remote)  # lento: fuori dal lock
+        pulled = transport.pull(remote)  # lento: fuori dal lock
         if pulled is None:
-            return False, f"{remote} non raggiungibile"
+            return False, f"{remote} {transport.error or 'non raggiungibile'}"
         remote_text, remote_meta, token = pulled
         remote_lines = remote_text.splitlines()
 
@@ -160,13 +190,13 @@ def do_sync():
         if merged == remote_lines and meta == remote_meta:
             result = "ok"  # il server ha già esattamente questo
         else:
-            result = sync.push(remote, to_text(merged), meta, token)
+            result = transport.push(remote, to_text(merged), meta, token)
         if result == "ok":
             # `merged` ora è ciò che c'è sul server: è il nuovo antenato comune
             write_lines(base_file, merged)
             return True, f"sincronizzato con {remote}"
         if result == "error":
-            return False, f"invio a {remote} non riuscito"
+            return False, f"invio a {remote} non riuscito" + (f": {transport.error}" if transport.error else "")
         # "changed": qualcun altro ha appena sincronizzato, riprovo col suo contenuto
     return False, f"{remote} cambiava di continuo, riprovo più tardi"
 
@@ -281,7 +311,7 @@ def print_list(lines, show_all):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="todo", description="Todo list in un file di testo, sincronizzata via SSH.")
+    p = argparse.ArgumentParser(prog="todo", description="Todo list in un file di testo, sincronizzata col server todo-planner.")
     p.add_argument("--no-sync", action="store_true", help="non sincronizzare")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")
@@ -298,13 +328,18 @@ def build_parser():
     sub.add_parser("sync", help="sincronizza ora col server e mostra l'esito")
     sub.add_parser("cat", help="stampa il file")
     sub.add_parser("path", help="percorso del file locale")
-    s = sub.add_parser("remote", help="mostra o imposta il remote (user@host)")
+    s = sub.add_parser("remote", help="mostra o imposta il server: http(s)://host:8095, oppure user@host per SSH")
+    s.add_argument("value", nargs="?")
+    s = sub.add_parser("token", help="imposta il token del server todo-planner (TODO_TOKEN del suo .env)")
     s.add_argument("value", nargs="?")
     sub.add_parser("_sync-worker")  # interno: sync in background
     return p
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if len(argv) == 2 and argv[0] == "token" and argv[1] != "--":
+        argv = ["token", "--", argv[1]]  # un token può cominciare con "-"
     args = build_parser().parse_args(argv)
     syncing = not args.no_sync
 
@@ -313,11 +348,14 @@ def main(argv=None):
         return 0
     if args.cmd == "remote":
         if args.value:
-            cfg = load_json(config_path())
-            cfg["remote"] = args.value
-            config_path().parent.mkdir(parents=True, exist_ok=True)
-            config_path().write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+            set_config("remote", args.value.rstrip("/"))
         print(get_remote())
+        return 0
+    if args.cmd == "token":
+        if args.value:
+            set_config("token", args.value.strip())
+        tok = get_token()
+        print(f"token impostato (...{tok[-4:]})" if tok else "nessun token: todo token <TODO_TOKEN>")
         return 0
     if args.cmd == "path":
         print(todo_path())

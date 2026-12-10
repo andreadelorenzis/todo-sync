@@ -1,4 +1,4 @@
-"""Simula due dispositivi che condividono lo stesso Pi (ssh finto)."""
+"""Simula due dispositivi che condividono lo stesso server (trasporto finto)."""
 import io
 import os
 import tempfile
@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from todo_planner import cli, sync
+from todo_planner import cli
 
 
 class FakePi:
@@ -19,6 +19,7 @@ class FakePi:
         self.version = 0
         self.online = True
         self.before_push = None  # funzione chiamata appena prima di un push
+        self.error = None
 
     def set_text(self, text):
         self.text = text
@@ -47,8 +48,7 @@ class SyncFlowTest(unittest.TestCase):
         self.pi = FakePi()
         self.tmp = tempfile.TemporaryDirectory()
         # la sync "in background" qui gira subito, nello stesso processo
-        patches = [mock.patch.object(sync, "pull", self.pi.pull),
-                   mock.patch.object(sync, "push", self.pi.push),
+        patches = [mock.patch.object(cli, "transport_for", lambda remote: self.pi),
                    mock.patch.object(cli, "start_background_sync", cli.sync_worker)]
         for p in patches:
             p.start()
