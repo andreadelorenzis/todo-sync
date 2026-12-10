@@ -1,6 +1,6 @@
 import unittest
 
-from todo_sync import todos
+from todo_planner import todos
 
 FILE = ["# Casa", "- [ ] spesa", "- [x] bollette", "", "note libere", "- [ ] palestra"]
 

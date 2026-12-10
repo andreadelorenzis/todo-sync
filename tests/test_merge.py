@@ -1,6 +1,6 @@
 import unittest
 
-from todo_sync.merge import combine_meta, merge, stamp
+from todo_planner.merge import combine_meta, merge, stamp
 
 
 def m(**lines):

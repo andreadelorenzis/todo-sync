@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from todo_sync import cli, sync
+from todo_planner import cli, sync
 
 
 class FakePi:
@@ -139,9 +139,9 @@ class SyncFlowTest(unittest.TestCase):
         self.run_on("pc", "add", "pane")
         self.run_on("phone", "ls")
         self.pi.online = False
-        with mock.patch("todo_sync.merge.time.time", return_value=1000):
+        with mock.patch("todo_planner.merge.time.time", return_value=1000):
             self.run_on("pc", "edit", "1", "pane e burro")
-        with mock.patch("todo_sync.merge.time.time", return_value=2000):
+        with mock.patch("todo_planner.merge.time.time", return_value=2000):
             self.run_on("phone", "edit", "1", "pane integrale")
         self.pi.online = True
         self.run_on("phone", "sync")

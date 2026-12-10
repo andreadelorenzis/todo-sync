@@ -195,7 +195,7 @@ def start_background_sync():
     """Avvia la sincronizzazione in un processo separato e ritorna subito."""
     home().mkdir(parents=True, exist_ok=True)
     (home() / "sync.pending").touch()
-    cmd = [sys.executable, "-m", "todo_sync.cli", "_sync-worker"]
+    cmd = [sys.executable, "-m", "todo_planner.cli", "_sync-worker"]
     kwargs = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL, close_fds=True)
     if os.name != "nt":
