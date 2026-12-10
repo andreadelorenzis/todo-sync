@@ -115,6 +115,9 @@ def show_week(remote, token, redo=False):
         print(f"  {x['giorno'][8:10]}/{x['giorno'][5:7]}  {' · '.join(x['cose'])}")
     if p.get("nota"):
         print(f"# {p['nota']}")
+    st = w.get("stime") or {}
+    if st.get("fattore") is not None:
+        print(f"stime: le attività durano x{st['fattore']:g} rispetto alle stime ({st['campioni']} misure)")
 
 
 def _get_suggestion(remote, token):

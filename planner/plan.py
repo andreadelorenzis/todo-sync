@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 
 from todo_planner import todos as todo_lines
 
-from . import claude, config, sources, store, todofile
+from . import claude, config, learning, sources, store, todofile
 
 TIERS = ("da_fare", "se_tempo", "bonus")
 MAX_MUST = 3
@@ -35,6 +35,8 @@ debiti).
 commentarli, non nominarli in nessun testo.
 - Fai domande solo per dati che non puoi dedurre (massimo quelle indicate), con 2-3 risposte brevi possibili. Non ripetere domande già in attesa o già risposte, nemmeno con altre parole.
 - Le note sono di 1-2 frasi.
+- Se nel contesto c'è "stime_contro_tempi_reali", correggi le durate con il suo fattore (es. 1.4 = le attività \
+durano il 40% in più di quanto stimato).
 - Quando un'attività corrisponde a un todo aperto, riporta nel campo "todo" il suo testo ESATTO; altrimenti null."""
 
 _Q = {"type": "array", "maxItems": 2, "items": {"type": "object", "required": ["testo", "opzioni"], "properties": {
@@ -220,9 +222,10 @@ def _schedule(blocks: list[dict], wins) -> list[dict]:
 def fallback_day(snapshot: dict, wins) -> dict:
     """Without Claude: open todos in file order, the estimates (or 30 minutes), as much as the free time allows."""
     est = store.estimates()
+    k = learning.factor() or 1.0
     budget, used, blocks = free_minutes(wins) * 0.8, 0, []
     for item in snapshot["aperti"]:
-        m = int(item.get("stima_min") or est.get(item["todo"]) or DEFAULT_MIN)
+        m = max(5, round(k * int(item.get("stima_min") or est.get(item["todo"]) or DEFAULT_MIN)))
         if used + m > budget:
             continue
         tier = "da_fare" if sum(b["fascia"] == "da_fare" for b in blocks) < MAX_MUST else "se_tempo"
@@ -280,6 +283,8 @@ def context(today: date, now: datetime, wins, with_goals_note: bool = True) -> d
         "solo_per_calibrare_il_carico_non_citare": sources.health_load(),
         "domande_ancora_possibili_oggi": _questions_left(today),
     }
+    if learning.factor() is not None:
+        ctx["stime_contro_tempi_reali"] = learning.summary()
     if with_goals_note:
         ctx["nota_obiettivi"] = sources.goals_note()
     return ctx

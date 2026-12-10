@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from todo_planner import todos
 
-from . import config, now as nowmod, plan, push, scheduler, store, todofile
+from . import config, learning, now as nowmod, plan, push, scheduler, store, todofile
 
 
 @asynccontextmanager
@@ -211,6 +211,11 @@ def tick_block(body: BlockIn):
         store.update_day(today, lambda s: {**s, "plan": {**s["plan"], "blocchi": [
             {**b, "fatto": body.fatto} if b["titolo"] == body.titolo else b for b in s["plan"]["blocchi"]]}})
     if body.fatto:
+        now = config.now()
+        start = learning.block_start(today, block["inizio"])
+        prev = learning.last_done_at(today)
+        learning.record(block.get("todo") or block["titolo"], block.get("min"),
+                        max(start, prev) if prev else start, now, "piano")
         store.add_event(today, "fatto", cosa=block["titolo"], todo=block.get("todo"), stima_min=block.get("min"),
                         da="piano")
     nowmod.prepare_async()
@@ -230,7 +235,7 @@ def week_view():
         days.append({"data": d.isoformat(), "completato_pct": p.get("completato_pct") if p else None,
                      "oggi": d == today})
     return {"piano": w, "obiettivi": _bars(w), "giorni": days, "domande": _pending_questions(today),
-            "in_corso": plan.busy()}
+            "stime": learning.summary(), "in_corso": plan.busy()}
 
 
 @app.post("/api/week/plan", status_code=202, dependencies=auth)
@@ -244,6 +249,7 @@ def get_now(wait: int = Query(0, ge=0, le=180)):
     while True:
         sug = nowmod.current()
         if sug:
+            nowmod.mark_shown(sug)
             return {"suggestion": sug}
         nowmod.prepare_async()
         if _time.monotonic() >= deadline:

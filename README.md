@@ -35,6 +35,9 @@ API (tutte con `Authorization: Bearer <TODO_TOKEN>`):
 - Fonti: la lista dei todo, la nota obiettivi (`20_Areas/Carriera/Piano d'azione dic 2026 - lug 2027.md`), le note
   di svago, Time Tracker via MCP. Sonno e allenamenti (MCP health) servono solo a calibrare il carico: non vengono
   mai mostrati. Al massimo 3 domande al giorno.
+- **Stime e tempi reali:** il tempo reale si misura da «cosa faccio ora?» a [f]atto, o dall'orario del blocco
+  alla spunta nel piano. La mediana del rapporto reale/stima corregge le durate dei piani (schermata week,
+  `todo week`).
 - Modello: Claude Code nell'immagine, con l'abbonamento. Sul PC: `claude setup-token`, poi il token in `.env`
   come `CLAUDE_CODE_OAUTH_TOKEN` e `docker compose up -d`. Senza Claude c'è un piano di riserva deterministico.
 

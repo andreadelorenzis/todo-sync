@@ -172,9 +172,17 @@ function renderWeek() {
   const qs = w.domande.length ? `<section class="q"><h2 style="margin-bottom:2px"># domande in attesa · ${w.domande.length}</h2>
     ${w.domande.map((q) => `<span>${esc(q.testo)}</span><div class="row">${q.opzioni.map((o) => `<button class="btn" data-q="${q.id}" data-a="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}</section>` : "";
   const body = `<main style="gap:18px">${S.error ? `<p class="err">${esc(S.error)}</p>` : ""}
-    ${thinking ? `<p class="empty">ci penso…</p>` : ""}${goals}${days}${prop}${qs}</main>`;
+    ${thinking ? `<p class="empty">ci penso…</p>` : ""}${goals}${days}${prop}${qs}${estimates(w.stime)}</main>`;
   const actions = `<div class="actions"><button class="primary dark" data-act="replan-week" ${thinking ? "disabled" : ""}>› ripianifica la settimana</button></div>`;
   shell(head, body, actions);
+}
+
+function estimates(st) {
+  if (!st || !st.ultimi.length) return "";
+  const head = st.fattore == null ? `ancora pochi dati (${st.campioni})`
+    : `le attività durano ×${String(st.fattore).replace(".", ",")} rispetto alle stime · ${st.campioni} misure`;
+  return `<section style="gap:6px;font-size:13px;line-height:1.5"><h2 style="margin-bottom:2px"># stime e tempi reali</h2>
+    <span>${head}</span>${st.ultimi.map((s) => `<span class="muted">${esc(s.todo)} · ${s.stima_min}′ → ${s.reale_min}′</span>`).join("")}</section>`;
 }
 
 function renderLogin(msg = "") {

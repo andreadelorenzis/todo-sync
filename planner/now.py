@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from todo_planner import todos as todo_lines
 
-from . import claude, config, plan as planmod, sources, store, todofile
+from . import claude, config, learning, plan as planmod, sources, store, todofile
 
 WARMUP_MAX_MIN = 10
 STALE_AFTER = timedelta(hours=2)
@@ -171,6 +171,18 @@ def current(now: datetime | None = None) -> dict | None:
     return sug
 
 
+def mark_shown(sug: dict, now: datetime | None = None) -> None:
+    """The first time a suggestion is shown: the start of its real time."""
+    now = now or config.now()
+
+    def fn(s):
+        n = s.get("now") or {}
+        if (n.get("suggestion") or {}).get("pronto") == sug.get("pronto") and not n.get("shown_at"):
+            return {**s, "now": {**n, "shown_at": now.isoformat(timespec="seconds")}}
+        return s
+    store.update_day(now.date(), fn)
+
+
 def prepare_async() -> bool:
     return planmod.run_async("now", compute)
 
@@ -192,6 +204,10 @@ def answer(action: str, sug: dict, now: datetime | None = None) -> None:
     now = now or config.now()
     d = now.date()
     if action == "fatto":
+        shown = (_today_state(now).get("now") or {}).get("shown_at")
+        if sug.get("tipo") != "svago":
+            learning.record(sug.get("todo") or sug["cosa"], sug.get("durata_min"),
+                            datetime.fromisoformat(shown) if shown else None, now, "now")
         if sug.get("todo"):
             def tick(lines):
                 for i, (_, done, t) in enumerate(todo_lines.parse(lines), 1):
