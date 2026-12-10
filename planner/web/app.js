@@ -258,7 +258,13 @@ $app.addEventListener("click", async (e) => {
     const act = el.dataset.act;
     if (act === "now") return askNow();
     if (act === "push-on") { el.disabled = true; return pushOn(); }
-    if (act === "push-test") { el.disabled = true; await api("POST", "/api/push/test"); el.disabled = false; return; }
+    if (act === "push-test") {
+      el.disabled = true; el.textContent = "› invio…";
+      const { sent } = await api("POST", "/api/push/test");
+      el.textContent = sent ? "› notifica inviata" : "› non inviata: riattiva le notifiche";
+      if (!sent) S.push = "";
+      setTimeout(render, 4000); return;
+    }
     if (act === "add") { location.hash = "#/todo"; setTimeout(() => document.getElementById("nuovo")?.focus(), 150); return; }
     if (act === "replan") { el.disabled = true; await api("POST", "/api/plan?replan=true"); return load(); }
     if (act === "replan-week") { el.disabled = true; await api("POST", "/api/week/plan"); return load(); }

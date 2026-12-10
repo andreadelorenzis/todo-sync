@@ -1,5 +1,5 @@
 // Service worker: the app shell is cached (opens offline), the API always goes to the network.
-const CACHE = "todo-planner-v2";
+const CACHE = "todo-planner-v3";
 const SHELL = ["/", "/app.css", "/app.js", "/manifest.webmanifest", "/icon-192.png",
   "/fonts/plex-mono-400.woff2", "/fonts/plex-mono-500.woff2", "/fonts/plex-mono-600.woff2"];
 
