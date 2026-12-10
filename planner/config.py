@@ -45,3 +45,8 @@ def now():
     """Local time now (patched in the tests)."""
     from datetime import datetime
     return datetime.now(LOCAL_TZ)
+
+# Web Push (VAPID): keys from .env, or generated once into STATE_DIR/vapid.json
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "https://github.com/andreadelorenzis/todo-planner")

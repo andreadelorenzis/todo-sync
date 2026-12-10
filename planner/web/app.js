@@ -27,7 +27,7 @@ async function api(method, path, body) {
 }
 
 // ---------- state ----------
-const S = { view: "oggi", today: null, todos: null, week: null, now: null, nowState: "", editing: null, error: "", timer: null };
+const S = { push: "", view: "oggi", today: null, todos: null, week: null, now: null, nowState: "", editing: null, error: "", timer: null };
 
 function route() {
   const h = location.hash.replace(/^#\/?/, "");
@@ -91,7 +91,7 @@ function renderToday() {
     ${S.error ? `<p class="err">${esc(S.error)}</p>` : ""}
     <section><h2># piano di oggi</h2>${plan}
       <button class="linkbtn" data-act="replan" ${thinking ? "disabled" : ""}>› ripianifica da adesso</button></section>
-    ${close}${bars}${nowCard()}${qs}${later}</main>`;
+    ${close}${bars}${nowCard()}${qs}${later}${pushLink()}</main>`;
   const actions = `<div class="actions"><button class="primary" data-act="now">› cosa faccio ora?</button>
     <button class="square" data-act="add" aria-label="Aggiungi todo">+</button></div>`;
   shell(head, body, actions);
@@ -186,6 +186,34 @@ function renderLogin(msg = "") {
   document.getElementById("tok").focus();
 }
 
+// ---------- notifications ----------
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function pushLink() {
+  if (!pushSupported()) return window.isSecureContext ? "" : `<span class="muted">notifiche: servono HTTPS (tailscale serve)</span>`;
+  if (S.push === "on") return `<button class="linkbtn" data-act="push-test">› notifiche attive · prova</button>`;
+  if (S.push === "denied") return `<span class="muted">notifiche bloccate nelle impostazioni del browser</span>`;
+  return `<button class="linkbtn" data-act="push-on">› attiva le notifiche</button>`;
+}
+
+async function pushState() {
+  if (!pushSupported()) return;
+  if (Notification.permission === "denied") { S.push = "denied"; return; }
+  const reg = await navigator.serviceWorker.ready;
+  S.push = (await reg.pushManager.getSubscription()) ? "on" : "";
+}
+
+const keyBytes = (b64) => { const s = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (b64.length % 4)) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+
+async function pushOn() {
+  if ((await Notification.requestPermission()) !== "granted") { S.push = "denied"; return render(); }
+  const { key } = await api("GET", "/api/push/key");
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  await api("POST", "/api/push/subscribe", { subscription: sub.toJSON() });
+  S.push = "on"; render();
+}
+
 // ---------- «cosa faccio ora?» ----------
 async function askNow() {
   S.nowState = "thinking"; render();
@@ -221,6 +249,8 @@ $app.addEventListener("click", async (e) => {
     if (el.dataset.q) { el.disabled = true; await api("POST", `/api/questions/${el.dataset.q}`, { risposta: el.dataset.a }); return load(); }
     const act = el.dataset.act;
     if (act === "now") return askNow();
+    if (act === "push-on") { el.disabled = true; return pushOn(); }
+    if (act === "push-test") { el.disabled = true; await api("POST", "/api/push/test"); el.disabled = false; return; }
     if (act === "add") { location.hash = "#/todo"; setTimeout(() => document.getElementById("nuovo")?.focus(), 150); return; }
     if (act === "replan") { el.disabled = true; await api("POST", "/api/plan?replan=true"); return load(); }
     if (act === "replan-week") { el.disabled = true; await api("POST", "/api/week/plan"); return load(); }
@@ -272,5 +302,5 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 window.addEventListener("hashchange", route);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then(() => pushState()).then(() => S.view === "oggi" && S.today && render()).catch(() => {});
 route();

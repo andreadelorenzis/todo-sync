@@ -7,7 +7,7 @@ import threading
 import time as _time
 from datetime import datetime
 
-from . import config, plan, store
+from . import config, plan, push, store
 
 TICK_S = 30
 
@@ -25,7 +25,27 @@ def due(now: datetime, jobs: dict) -> list[str]:
     return out
 
 
-JOBS = {"day": plan.make_day_plan, "close": plan.close_day, "week": plan.make_week_plan}
+def _day_job():
+    p = plan.make_day_plan()
+    must = [b["titolo"] for b in p["blocchi"] if b["fascia"] == "da_fare"]
+    body = " · ".join(f"[!] {t}" for t in must) or p.get("nota") or "niente da pianificare oggi"
+    push.notify("il piano di oggi", body, "/", "day")
+
+
+def _close_job():
+    c = plan.close_day()
+    qs = [q for q in store.day(config.now().date()).get("questions", []) if not q.get("risposta")]
+    body = c["riepilogo"] + (f" · {len(qs)} {'domanda' if len(qs) == 1 else 'domande'}" if qs else "")
+    push.notify("chiusura della giornata", body, "/#/week" if qs else "/", "close")
+
+
+def _week_job():
+    w = plan.make_week_plan()
+    push.notify("il piano della settimana", w.get("nota") or w.get("fase") or "pronto", "/#/week", "week")
+
+
+# scheduled jobs notify the devices; the plans asked from the PWA or `todo` do not
+JOBS = {"day": _day_job, "close": _close_job, "week": _week_job}
 
 
 def tick(now: datetime | None = None) -> list[str]:

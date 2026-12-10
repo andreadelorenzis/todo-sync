@@ -38,6 +38,11 @@ API (tutte con `Authorization: Bearer <TODO_TOKEN>`):
 - Modello: Claude Code nell'immagine, con l'abbonamento. Sul PC: `claude setup-token`, poi il token in `.env`
   come `CLAUDE_CODE_OAUTH_TOKEN` e `docker compose up -d`. Senza Claude c'è un piano di riserva deterministico.
 
+**Notifiche (Web Push):** servono HTTPS, quindi la PWA si apre tramite Tailscale: su Windows
+`tailscale serve --bg 8095`, poi sul telefono (con Tailscale attivo) `https://<nome-pc>.<tailnet>.ts.net`, si aggiunge
+alla schermata Home e si tocca «attiva le notifiche». Arrivano il piano del mattino, la chiusura serale e il piano
+della domenica, anche fuori casa.
+
 ```sh
 todo plan            # piano di oggi; --rifai ripianifica da adesso
 todo now             # cosa faccio ora? [f]atto / [a]ltro / [d]opo
@@ -116,5 +121,6 @@ Editor: `$VISUAL` o `$EDITOR`, altrimenti `nano`, `vim`, `vi` (su Windows, in ma
 ## Test
 
 ```sh
-python -m pytest -q        # i test del server richiedono fastapi e uvicorn (requirements.txt)
+python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # Linux/macOS: .venv/bin/pip
+.venv/Scripts/python -m pytest -q      # i test del solo comando `todo` girano anche senza le dipendenze del server
 ```

@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from todo_planner import todos
 
-from . import config, now as nowmod, plan, scheduler, store, todofile
+from . import config, now as nowmod, plan, push, scheduler, store, todofile
 
 
 @asynccontextmanager
@@ -279,6 +279,36 @@ def answer_question(qid: str, body: AnswerIn):
                 {**q, "risposta": body.risposta} if q["id"] == qid else q for q in s.get("questions", [])]})
             return {"ok": True}
     raise HTTPException(404, "domanda non trovata")
+
+
+# ---------- Web Push ----------
+
+@app.get("/api/push/key", dependencies=auth)
+def push_key():
+    return {"key": push.keys()["public"], "devices": len(push.subscriptions())}
+
+
+class SubIn(BaseModel):
+    subscription: dict
+
+
+@app.post("/api/push/subscribe", dependencies=auth)
+def push_subscribe(body: SubIn):
+    try:
+        return {"devices": push.subscribe(body.subscription)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/push/unsubscribe", dependencies=auth)
+def push_unsubscribe(body: SubIn):
+    push.unsubscribe(str(body.subscription.get("endpoint", "")))
+    return {"ok": True}
+
+
+@app.post("/api/push/test", dependencies=auth)
+def push_test():
+    return {"sent": push.notify("todo", "le notifiche funzionano", "/", "test")}
 
 
 # ---------- PWA (after the API routes) ----------
