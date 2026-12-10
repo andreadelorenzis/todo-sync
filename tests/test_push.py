@@ -47,3 +47,10 @@ def test_scheduled_day_plan_notifies(monkeypatch):
     scheduler._day_job()
     title, body, url, tag = sent[0]
     assert title == "il piano di oggi" and "[!] CV in inglese" in body and tag == "day"
+
+
+def test_vapid_claims_are_accepted_by_the_signer():
+    from py_vapid import Vapid
+    token = Vapid.from_string(push.keys()["private"]).sign({"sub": config.VAPID_SUBJECT,
+                                                            "aud": "https://fcm.googleapis.com"})
+    assert token["Authorization"].startswith("vapid t=")

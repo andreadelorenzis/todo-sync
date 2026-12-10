@@ -49,4 +49,5 @@ def now():
 # Web Push (VAPID): keys from .env, or generated once into STATE_DIR/vapid.json
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
-VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "https://github.com/andreadelorenzis/todo-planner")
+# contact of the VAPID claims: mailto:… or https://host with no path (py_vapid refuses a path)
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "https://github.com")
