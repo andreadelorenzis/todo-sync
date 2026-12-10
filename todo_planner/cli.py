@@ -332,6 +332,11 @@ def build_parser():
     s.add_argument("value", nargs="?")
     s = sub.add_parser("token", help="imposta il token del server todo-planner (TODO_TOKEN del suo .env)")
     s.add_argument("value", nargs="?")
+    s = sub.add_parser("plan", help="piano di oggi (server todo-planner)")
+    s.add_argument("--rifai", action="store_true", help="ripianifica da adesso")
+    s = sub.add_parser("now", help="cosa faccio ora? una sola cosa, con [f]atto / [a]ltro / [d]opo")
+    s = sub.add_parser("week", help="obiettivi e piano della settimana")
+    s.add_argument("--rifai", action="store_true", help="rifai il piano della settimana")
     sub.add_parser("_sync-worker")  # interno: sync in background
     return p
 
@@ -356,6 +361,23 @@ def main(argv=None):
             set_config("token", args.value.strip())
         tok = get_token()
         print(f"token impostato (...{tok[-4:]})" if tok else "nessun token: todo token <TODO_TOKEN>")
+        return 0
+    if args.cmd in ("plan", "now", "week"):
+        from . import planner_cli
+        remote = get_remote()
+        if not remote_http.is_http(remote):
+            print("il planner funziona solo col server todo-planner: todo remote http://<PC>:8095", file=sys.stderr)
+            return 1
+        if syncing:
+            do_sync()  # il piano vede le spunte appena fatte da qui
+        if args.cmd == "plan":
+            planner_cli.show_plan(remote, get_token(), args.rifai)
+        elif args.cmd == "week":
+            planner_cli.show_week(remote, get_token(), args.rifai)
+        else:
+            planner_cli.show_now(remote, get_token())
+            if syncing:
+                start_background_sync()  # [f]atto ha spuntato il todo sul server
         return 0
     if args.cmd == "path":
         print(todo_path())

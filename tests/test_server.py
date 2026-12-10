@@ -128,3 +128,11 @@ def test_token_starting_with_a_dash(tmp_path):
     with mock.patch.dict(os.environ, {"TODO_HOME": str(tmp_path)}), redirect_stdout(io.StringIO()):
         cli.main(["token", "-abc123"])
     assert cli.load_json(tmp_path / "config.json")["token"] == "-abc123"
+
+
+def test_todo_plan_and_now_over_http(live):
+    run_on(live, "pc", "add", "Mail al relatore")
+    out = run_on(live, "pc", "plan", "--rifai")
+    assert "[!] [ ] Mail al relatore" in out
+    out = run_on(live, "pc", "now")
+    assert "→ Mail al relatore" in out and "primo passo:" in out

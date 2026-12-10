@@ -59,3 +59,23 @@ class Http:
 
 def is_http(remote):
     return remote.startswith("http://") or remote.startswith("https://")
+
+
+def api(remote, token, method, path, body=None, timeout=200):
+    """A call to the planner API: (status, JSON or None). Status 0 = not reachable."""
+    h = {"Accept": "application/json", "Authorization": "Bearer " + (token or "")}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(remote.rstrip("/") + path, data=data, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "null")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "null")
+        except ValueError:
+            return e.code, None
+    except (OSError, ValueError):
+        return 0, None

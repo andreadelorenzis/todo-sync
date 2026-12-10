@@ -24,6 +24,26 @@ API (tutte con `Authorization: Bearer <TODO_TOKEN>`):
 | `PUT /api/todo` | con `If-Match: <etag>`; `409` se il file è cambiato dopo il GET |
 | `GET/POST /api/todos`, `PATCH/DELETE /api/todos/{n}` | singoli todo, per la PWA e il planner |
 
+## Planner
+
+- **Piano di oggi** alle 7:30, **chiusura** alle 21:30, **piano della settimana** la domenica alle 18:00
+  (scheduler nel container; se il PC era spento, il job parte alla riaccensione, purché sia lo stesso giorno).
+- Tre fasce: `[!]` da fare (massimo 3), `[ ]` se c'è tempo, `[+]` bonus. Quello che salta non si raddoppia.
+- **Cosa faccio ora?** (`todo now`): una sola cosa: la priorità, un riscaldamento breve se oggi non hai ancora
+  fatto niente o hai appena rifiutato un suggerimento, uno svago dalle note la sera o a piano completato.
+  Preparato in anticipo, così risponde subito.
+- Fonti: la lista dei todo, la nota obiettivi (`20_Areas/Carriera/Piano d'azione dic 2026 - lug 2027.md`), le note
+  di svago, Time Tracker via MCP. Sonno e allenamenti (MCP health) servono solo a calibrare il carico: non vengono
+  mai mostrati. Al massimo 3 domande al giorno.
+- Modello: Claude Code nell'immagine, con l'abbonamento. Sul PC: `claude setup-token`, poi il token in `.env`
+  come `CLAUDE_CODE_OAUTH_TOKEN` e `docker compose up -d`. Senza Claude c'è un piano di riserva deterministico.
+
+```sh
+todo plan            # piano di oggi; --rifai ripianifica da adesso
+todo now             # cosa faccio ora? [f]atto / [a]ltro / [d]opo
+todo week            # obiettivi e proposta della settimana; --rifai
+```
+
 ## Installazione del comando `todo`
 
 Serve Python 3.8+, nessuna dipendenza.
